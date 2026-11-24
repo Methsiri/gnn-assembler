@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from gnn_assembler.assembly import Assembly, Part
-from gnn_assembler.execution.gcode import new_gcode_name, render_gcode
+from gnn_assembler.execution.gcode import render_gcode
 from gnn_assembler.execution.trajectory import insertion_waypoints
 from gnn_assembler.geometry.graph import build_contact_graph
 from gnn_assembler.geometry.subdivide import subdivide_mesh
@@ -58,7 +58,7 @@ def build_job(
     for task_id, step in enumerate(reverse_sequence(disassembly), start=1):
         part = prepared.parts[step.part_index]
         body = render_gcode(part.name, task_id, waypoints[step.part_index])
-        programs[disassembly_index[step.part_index]] = (f"Attachments/{new_gcode_name()}", body)
+        programs[disassembly_index[step.part_index]] = ("", body)
     typed_programs = [item for item in programs if item is not None]
     tasks = build_tasks(prepared, contact, disassembly, typed_programs)
     xml = tasks_to_xml(tasks)

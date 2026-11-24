@@ -14,6 +14,7 @@ from gnn_assembler.geometry.collision import (
     is_stable,
     obb_corners,
     part_com,
+    part_volume,
     sweep_clear,
 )
 from gnn_assembler.geometry.graph import ContactGraph
@@ -118,3 +119,58 @@ def find_removal_motion(
         if motion_is_feasible(assembly, remaining, part_index, motion):
             return motion
     return None
+
+
+def slide_disassembly(assembly: Assembly) -> list[tuple[int, np.ndarray]]:
+    """Label a slide when the box checker cannot separate the parts.
+
+    Each step removes the part that sticks farthest out of the others. The
+    direction is the world axis of that protrusion. Overlapping boxes, which
+    the sweep test rejects, still receive an order.
+    """
+
+    remaining = set(range(len(assembly.parts)))
+    order: list[tuple[int, np.ndarray]] = []
+    while remaining:
+        part_index, direction = _slide_choice(assembly, remaining)
+        order.append((part_index, direction))
+        remaining.remove(part_index)
+    return order
+
+
+def _slide_choice(assembly: Assembly, remaining: set[int]) -> tuple[int, np.ndarray]:
+    indices = sorted(remaining)
+    if len(indices) == 1:
+        return indices[0], np.array([0.0, 0.0, 1.0])
+    best: tuple[tuple[float, float, float, int], int, np.ndarray] | None = None
+    for part_index in indices:
+        others = [assembly.parts[index] for index in indices if index != part_index]
+        direction, extent = _protrusion(assembly.parts[part_index], others)
+        part = assembly.parts[part_index]
+        rank = (-extent, -float(part_com(part)[2]), part_volume(part), part_index)
+        if best is None or rank < best[0]:
+            best = (rank, part_index, direction)
+    assert best is not None
+    return best[1], best[2]
+
+
+def _protrusion(part: Part, others: list[Part]) -> tuple[np.ndarray, float]:
+    low, high = _aabb(part)
+    other_low = np.min([_aabb(other)[0] for other in others], axis=0)
+    other_high = np.max([_aabb(other)[1] for other in others], axis=0)
+    outward = ((1.0, high - other_high), (-1.0, other_low - low))
+    direction = np.array([0.0, 0.0, 1.0])
+    extent = -float("inf")
+    for sign, delta in outward:
+        for axis in range(3):
+            reach = float(delta[axis])
+            if reach > extent:
+                extent = reach
+                direction = np.zeros(3)
+                direction[axis] = sign
+    return direction, extent
+
+
+def _aabb(part: Part) -> tuple[np.ndarray, np.ndarray]:
+    corners = np.vstack([obb_corners(box) for box in part.obbs])
+    return corners.min(axis=0), corners.max(axis=0)

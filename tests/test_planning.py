@@ -17,6 +17,21 @@ def _samples(tmp_path: Path):
     return tmp_path / "samples"
 
 
+def test_slide_label_pulls_the_part_that_sticks_out() -> None:
+    from gnn_assembler.assembly import Assembly, Part
+    from gnn_assembler.geometry.collision import obb_from_bounds
+    from gnn_assembler.geometry.meshutil import box_mesh
+    from gnn_assembler.planning.physics import slide_disassembly
+
+    base_v, base_f = box_mesh(np.zeros(3), np.array([2.0, 2.0, 2.0]))
+    peg_v, peg_f = box_mesh(np.array([0.75, 0.75, 0.5]), np.array([1.25, 1.25, 3.0]))
+    base = Part("base", base_v, base_f, [obb_from_bounds(base_v.min(0), base_v.max(0))])
+    peg = Part("peg", peg_v, peg_f, [obb_from_bounds(peg_v.min(0), peg_v.max(0))])
+    order = slide_disassembly(Assembly("overlap", [base, peg]))
+    assert order[0][0] == 1
+    assert order[0][1][2] == 1.0
+
+
 def test_stack_removes_top_down(tmp_path: Path) -> None:
     assembly = load_assembly(_samples(tmp_path) / "multi_stack")
     graph = build_contact_graph(assembly)

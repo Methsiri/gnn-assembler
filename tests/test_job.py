@@ -54,11 +54,18 @@ def test_stack_tasks_form_a_contact_dag(tmp_path: Path) -> None:
             assert Path(task.gcode_path).name in rels
         model = archive.read("3D/3dmodel.model").decode()
         assert model.count("<object ") == 3
-        root = ElementTree.fromstring(archive.read("Attachments/Tasks.xml"))
+        assert 'xmlns:customXMLNS0="https://am3lab.org/SMOS"' in model
+        assert 'name="customXMLNS0:sequence" preserve="1">0<' in model
+        assert 'name="customXMLNS0:prerequisite_tasks" preserve="1">T1<' in model
+        tasks_xml = archive.read("Attachments/Tasks.xml").decode()
+        root = ElementTree.fromstring(f"<tasks>{tasks_xml}</tasks>")
     task_nodes = list(root)
-    assert [node.attrib["part"] for node in task_nodes] == ["base", "mid", "top"]
-    assert task_nodes[0].find("Prerequisites").find("Prerequisite") is None
-    assert task_nodes[1].find("Prerequisites").find("Prerequisite").attrib["id"] == "1"
+    assert [node.find("metadata[@name='TaskID']").text for node in task_nodes] == ["T1", "T2", "T3"]
+    assert task_nodes[0].find("metadata[@name='SequenceNumber']").text == "0"
+    assert task_nodes[0].find("metadata[@name='PrerequisiteTasks']").find("Task") is None
+    assert task_nodes[1].find("metadata[@name='SequenceNumber']").text == "1"
+    assert task_nodes[1].find("metadata[@name='PrerequisiteTasks']").find("Task").attrib["uuid"].endswith("|T1")
+    assert task_nodes[2].find("metadata[@name='PrerequisiteTasks']").find("Task").attrib["uuid"].endswith("|T2")
 
 
 def test_plan_cli_prints_metrics(tmp_path: Path, capsys) -> None:

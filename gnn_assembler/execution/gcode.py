@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import uuid
-
 import numpy as np
 
 
@@ -21,7 +19,3 @@ def render_gcode(part_name: str, task_id: int, waypoints: list[np.ndarray]) -> s
             lines.append(f"G1 X{x:.4f} Y{y:.4f} Z{z:.4f} F100")
     lines.append("M2")
     return "\n".join(lines) + "\n"
-
-
-def new_gcode_name() -> str:
-    return f"{uuid.uuid4()}.gcode"
