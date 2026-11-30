@@ -27,7 +27,7 @@ def test_train_writes_a_checkpoint_and_still_plans(tmp_path: Path) -> None:
     write_samples(tmp_path / "samples")
     assemblies = discover(tmp_path / "samples")
     checkpoint = tmp_path / "heuristic.pt"
-    result = train_model(assemblies, epochs=2, out=checkpoint, device="cpu", seed=0)
+    result = train_model(assemblies, epochs=2, out=checkpoint, device="cpu", workers=1, seed=0)
     assert checkpoint.exists()
     assert len(result.losses) == 2
     assert all(loss == loss for loss in result.losses)

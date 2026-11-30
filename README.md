@@ -8,7 +8,7 @@ The pipeline follows the same assembly-by-disassembly idea as physics-based sequ
 
 1. **Ingest.** `gnn-assemble generate-samples` writes three assemblies: `samples/peg_hole` (a peg in a pocket), `samples/rotational` (a bayonet collar on a shaft), and `samples/multi_stack` (id `stack`, three blocks). Any directory of world-frame `.obj` or `.stl` files is also an assembly. Optional `assembly.json` records mass, oriented-box collision primitives, and joint overrides (`rigid`, `revolute`, `prismatic`).
 2. **Subdivide and build the contact graph.** `gnn-assemble subdivide` midpoint-splits every triangle so contact sampling is denser. Parts become graph nodes. An edge is a near or touching pair. Joint type comes from `assembly.json` when present, otherwise from geometry: a free separating translation is prismatic, a wrapped pair that cannot translate is revolute, and a locked pair is rigid.
-3. **Train the removal heuristic.** `gnn-assemble train` labels the next removable part with the physics search and fits a two-layer message-passing network (binary cross-entropy). CUDA is used when it is available. The checkpoint is optional at plan time; without it, higher parts are tried first.
+3. **Train the removal heuristic.** `gnn-assemble train` labels the next removable part with the physics search (or a slide fallback when boxes cannot separate). Labeling and scoring run across all CPU cores. A two-layer message-passing network is then fit with binary cross-entropy. CUDA is used for the short fit when it is available. The checkpoint is optional at plan time; without it, higher parts are tried first.
 4. **Search and reverse.** Breadth-first search tries parts in heuristic order. A move is kept only when the part sweeps out without penetrating the rest and the remainder stays supported. Revolute joints try a rotation about the joint axis followed by a lift, then a simultaneous helical sweep. The disassembly is reversed to build the part: later extractions are inserted first, with direction and angle negated.
 5. **Trajectories and G-code.** Each insertion is an approach, an align, and a seat. A fixed linear map adds a small residual to the approach point. Every step is written twice, as `Attachments/gcode/<uuid>_T#.gcode` and `Attachments/canonical-gcode/<uuid>_T#.gcode` (`G21`, `G90`, one rapid, then linear moves).
 6. **Task DAG.** `Attachments/Tasks.xml` has one SMOS `<task>` per part, with `SequenceNumber` and `PrerequisiteTasks`. The same fields are written on each build item in `3D/3dmodel.model` under the `https://am3lab.org/SMOS` namespace, which is what SMOS reads when it opens the file.
@@ -46,18 +46,22 @@ python -m gnn_assembler train --data samples --epochs 2 --out checkpoints/heuris
 python -m gnn_assembler plan --dir samples --id stack --checkpoint checkpoints/heuristic.pt --output stack.3mf
 ```
 
-Train on the joint assemblies, then plan one of them. `--data` and `--dir` must be the folder whose children are the numbered assemblies (`00000`, `00001`, and the rest). In this checkout that folder is `gnn_assembler/data/joint_assembly/joint_assembly` (8776 assemblies). Training prints each labeled assembly, then a loss after every epoch, then a score for each assembly. An assembly the planner cannot take apart is skipped and written to `checkpoints/heuristic.log` (the checkpoint name with a `.log` suffix). Labeling is the slow part.
+Train on the joint assemblies, then plan one of them. `--data` and `--dir` must be the folder whose children are the numbered assemblies (`00000`, `00001`, and the rest). In this checkout that folder is `gnn_assembler/data/joint_assembly/joint_assembly` (8776 two-part assemblies). Training prints each labeled assembly (`labeled` or `slide-labeled`), a loss after every epoch, then a score for each physics-accepted assembly. The log is `checkpoints/heuristic.log`. Labeling is the slow part; it uses every CPU core.
 
 ```bash
 python -m gnn_assembler train --data gnn_assembler/data/joint_assembly/joint_assembly --epochs 20 --out checkpoints/heuristic.pt
 python -m gnn_assembler plan --dir gnn_assembler/data/joint_assembly/joint_assembly --id 00000 --checkpoint checkpoints/heuristic.pt --output 00000.3mf
 ```
 
+A finished two-part run looks like: all 8776 labeled (e.g. ~1425 by physics, ~7351 by slide), 20 epochs ending near loss 0.06, then SCD 0 and CA 1 on the physics-accepted set. Open the planned `.3mf` in SMOS with Home → Load Job and check SEQUENCE, PREREQUISITE TASKS, and Direct Dependency Tree Lite.
+
 Run the unit tests:
 
 ```bash
 python -m pytest
 ```
+
+`scripts/train-on-spark.ps1` copies this repo to a Spark PC at `/home/am3/gnn_assembler` by IP and starts the same train command there.
 
 ## Folders
 
@@ -76,7 +80,8 @@ Each directory has a `README.md` for what belongs there.
 | `data/` | Intended place for your own datasets. See `data/README.md`. |
 | `gnn_assembler/data/joint_assembly/joint_assembly/` | Numbered two-part assemblies used by the train and plan commands above. |
 | `tests/` | Pytest coverage for the stages above. |
-| `checkpoints/` | Created by `train`. Not committed. |
+| `checkpoints/` | Created by `train`. Holds `heuristic.pt` and `heuristic.log`. Not committed. See `checkpoints/README.md`. |
+| `scripts/` | Remote helpers such as `train-on-spark.ps1`. |
 
 ## External meshes
 

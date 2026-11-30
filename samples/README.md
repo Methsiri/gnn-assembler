@@ -4,14 +4,28 @@ Small assemblies used by the tests and by a first `plan` or `train` run. They ar
 
 Each child folder is one assembly. Parts are `.obj` meshes already posed in the assembled frame. `assembly.json` sets the id, mass, and the axis-aligned boxes used for collision. Joint lines are hints. When they are omitted, the contact graph infers the joint.
 
-| Folder | Id | What it is |
-| --- | --- | --- |
-| `peg_hole` | `peg_hole` | A peg standing in an open pocket. It lifts out along Z, then the base is free. |
-| `rotational` | `rotational` | A collar on a shaft. A tooth blocks a straight lift, so the collar turns and then lifts. |
-| `multi_stack` | `stack` | Three blocks. Removal order is `top`, `mid`, `base`. |
+## Assemblies
+
+| Folder | Id | Parts | What it shows |
+| --- | --- | --- | --- |
+| `peg_hole` | `peg_hole` | 2 | Peg in an open pocket. Lifts out along Z, then the base is free. |
+| `rotational` | `rotational` | 2 | Collar on a shaft. A tooth blocks a straight lift, so the collar turns and then lifts. |
+| `multi_stack` | `stack` | 3 | Three blocks. Removal: `top` → `mid` → `base`. Assembly: `base` → `mid` → `top` (T1, T2, T3 in SMOS). |
+
+## Examples
 
 ```bash
-gnn-assemble plan --dir samples --id stack --output stack.3mf
+# Write / refresh the samples
+python -m gnn_assembler generate-samples --out samples
+
+# Plan the stack with a trained checkpoint and open the result in SMOS
+python -m gnn_assembler plan --dir samples --id stack --checkpoint checkpoints/heuristic.pt --output stack.3mf
+
+# Rotational collar (no checkpoint needed; height heuristic still works)
+python -m gnn_assembler plan --dir samples --id rotational --output rotational.3mf
+
+# Peg in a pocket
+python -m gnn_assembler plan --dir samples --id peg_hole --output peg_hole.3mf
 ```
 
-These are not the research datasets. Put `joint_assembly.zip` under `data/` at the repository root.
+These are not the research datasets. The two-part set lives under `gnn_assembler/data/joint_assembly/joint_assembly` (8776 assemblies). Rotational and multi-part research archives are separate; this project does not download them. See `data/README.md`.
